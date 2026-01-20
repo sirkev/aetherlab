@@ -1,0 +1,23 @@
+# Terraform
+.terraform/
+terraform.tfstate
+terraform.tfstate.backup
+tfplan
+.terraform.lock.hcl
+
+# Ansible
+ansible/inventory.ini
+*.retry
+
+# Docker
+docker/config/
+docker/cache/
+docker/data/
+
+# OS/System
+.DS_Store
+*.log
+
+# Secrets/Local
+.env
+secret.key

@@ -1,0 +1,122 @@
+---
+- name: Configure AetherLab Homelab
+  hosts: aetherlab
+  become: yes
+  vars_files:
+    - vars/main.yml
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install required packages
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+          - python3-pip
+          - ufw
+          - python3-docker
+        state: present
+
+    - name: Allow SSH in UFW
+      ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+
+    - name: Allow Tailscale in UFW
+      ufw:
+        rule: allow
+        port: "41641"
+        proto: udp
+
+    - name: Allow service ports in UFW
+      ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "8096" # Jellyfin
+        - "8989" # Sonarr
+        - "7878" # Radarr
+        - "9696" # Prowlarr
+        - "8080" # qBittorrent Web
+        - "6881" # qBittorrent P2P
+        - "80" # HTTP
+        - "443" # HTTPS
+
+    - name: Allow qBittorrent UDP in UFW
+      ufw:
+        rule: allow
+        port: "6881"
+        proto: udp
+
+    - name: Enable UFW
+      ufw:
+        state: enabled
+        policy: deny
+
+    - name: Add Docker GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+        keyring: /etc/apt/keyrings/docker.gpg
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+        filename: docker
+
+    - name: Install Docker engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+
+    - name: Ensure Docker service is running
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add user to docker group
+      user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: yes
+
+    - name: Create project and config directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: "1000"
+        group: "1000"
+        mode: "0775"
+      loop:
+        - "/home/{{ ansible_user }}/aetherlab"
+        - "/home/{{ ansible_user }}/aetherlab/config"
+        - "/home/{{ ansible_user }}/aetherlab/cache"
+
+    - name: Deploy Docker Compose file
+      copy:
+        src: ../docker/docker-compose.yml
+        dest: "/home/{{ ansible_user }}/aetherlab/docker-compose.yml"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0644"
+
+    - name: Run Docker Compose
+      shell:
+        cmd: "docker compose up -d"
+        chdir: "/home/{{ ansible_user }}/aetherlab"
+      environment:
+        TS_AUTHKEY: "{{ ts_authkey }}"
